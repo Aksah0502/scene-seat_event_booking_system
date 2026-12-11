@@ -1,0 +1,137 @@
+const mongoose = require("mongoose");
+
+// Ticket categories embedded inside an event
+const ticketCategorySchema = new mongoose.Schema(
+    {
+        name: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        price: {
+            type: Number,
+            required: true,
+            min: 0
+        },
+
+        totalSeats: {
+            type: Number,
+            required: true,
+            min: 1,
+            validate: {
+                validator: Number.isInteger,
+                message: "Total seats must be a whole number"
+            }
+        },
+
+        availableSeats: {
+            type: Number,
+            required: true,
+            min: 0,
+            validate: {
+                validator: function (value) {
+                    return Number.isInteger(value) &&
+                        value <= this.totalSeats;
+                },
+                message: "Available seats must be a whole number and cannot exceed total seats"
+            }
+        }
+    }
+);
+
+const eventSchema = new mongoose.Schema(
+    {
+        eventCode: {
+            type: String,
+            required: true,
+            unique: true,
+            uppercase: true,
+            trim: true
+        },
+
+        name: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        description: {
+            type: String,
+            default: ""
+        },
+
+        venue: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        category: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        startsAt: {
+            type: Date,
+            required: true
+        },
+
+        endsAt: {
+            type: Date,
+            default: null,
+            validate: {
+                validator: function (value) {
+                    return !value || !this.startsAt ||
+                        value > this.startsAt;
+                },
+                message: "Event end time must be after start time"
+            }
+        },
+
+        ticketCategories: {
+            type: [ticketCategorySchema],
+            required: true,
+            validate: [
+                {
+                    validator: categories =>
+                        Array.isArray(categories) && categories.length > 0,
+                    message: "At least one ticket category is required"
+                },
+                {
+                    validator: categories => {
+                        const names = categories.map(category =>
+                            category.name.trim().toLowerCase()
+                        );
+
+                        return new Set(names).size === names.length;
+                    },
+                    message: "Ticket category names must be unique within an event"
+                }
+            ]
+        },
+
+        status: {
+            type: String,
+            enum: ["published", "cancelled", "completed"],
+            default: "published"
+        },
+
+        createdBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            required: true
+        }
+    },
+    {
+        timestamps: true
+    }
+);
+
+// Useful indexes for event listing and filtering
+eventSchema.index({ status: 1, startsAt: 1 });
+eventSchema.index({ category: 1, startsAt: 1 });
+eventSchema.index({ venue: 1 });
+
+module.exports = mongoose.model("Event", eventSchema);
