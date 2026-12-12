@@ -2,11 +2,10 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 
-const eventRequestRoutes = require("./routes/eventRequestRoutes");
-
-const adminEventRequestRoutes = require("./routes/adminEventRequestRoutes");
-
 const authRoutes = require("./routes/authRoutes");
+const eventRoutes = require("./routes/eventRoutes");
+const eventRequestRoutes = require("./routes/eventRequestRoutes");
+const adminEventRequestRoutes = require("./routes/adminEventRequestRoutes");
 
 const {
     notFound,
@@ -25,7 +24,7 @@ app.use(
     })
 );
 
-// Request body parsing
+// IMPORTANT: Parse request bodies BEFORE mounting routes.
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -37,13 +36,16 @@ app.get("/api/health", (req, res) => {
     });
 });
 
-// Authentication routes
+// Authentication
 app.use("/api/auth", authRoutes);
 
-// Public event request route
+// Event management
+app.use("/api/events", eventRoutes);
+
+// Public event requests
 app.use("/api/event-requests", eventRequestRoutes);
 
-// Admin event request routes
+// Admin event requests
 app.use("/api/admin/event-requests", adminEventRequestRoutes);
 
 // 404 handler
