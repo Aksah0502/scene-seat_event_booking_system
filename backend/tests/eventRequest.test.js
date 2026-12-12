@@ -1,7 +1,3 @@
-require("dotenv").config({ quiet: true });
-
-const os = require("os");
-
 const mongoose = require("mongoose");
 const request = require("supertest");
 
@@ -11,17 +7,6 @@ const User = require("../src/models/User");
 const EventRequest = require("../src/models/EventRequest");
 
 const generateToken = require("../src/utils/generateToken");
-
-const baseUri = process.env.MONGO_URI;
-
-if (!baseUri) {
-    throw new Error("MONGO_URI is not configured in .env");
-}
-
-const testDbUrl = new URL(baseUri);
-testDbUrl.pathname = "/seat_scene_test";
-
-const TEST_DB_URI = testDbUrl.toString();
 
 let adminToken;
 
@@ -35,19 +20,6 @@ const sampleRequest = {
     expectedCapacity: 15000,
     message: "We want to organize a concert and sell tickets through Seat & Scene."
 };
-
-beforeAll(async () => {
-    await mongoose.connect(TEST_DB_URI, {
-        serverSelectionTimeoutMS: 5000,
-        runtimeAdapters: {
-            os: os
-        }
-    });
-}, 10000);
-
-afterAll(async () => {
-    await mongoose.disconnect();
-}, 10000);
 
 beforeEach(async () => {
     await EventRequest.deleteMany({});

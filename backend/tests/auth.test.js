@@ -1,38 +1,13 @@
-
-const os = require("os");
-require("dotenv").config({ quiet: true });
-
-const mongoose = require("mongoose");
 const request = require("supertest");
 
 const app = require("../src/app");
 const User = require("../src/models/User");
 
-const TEST_DB_URI = process.env.MONGO_TEST_URI;
 
-beforeAll(async () => {
-    if (!TEST_DB_URI) {
-        throw new Error("MONGO_TEST_URI is missing from .env");
-    }
-
-    await mongoose.connect(TEST_DB_URI, {
-        serverSelectionTimeoutMS: 10000,
-        
-        runtimeAdapters: {
-            os: os
-        }
-    });
-}, 20000);
 
 beforeEach(async () => {
     await User.deleteMany({});
 });
-
-afterAll(async () => {
-    if (mongoose.connection.readyState !== 0) {
-        await mongoose.connection.close();
-    }
-}, 10000);
 
 describe("Authentication API", () => {
 
