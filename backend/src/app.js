@@ -2,6 +2,10 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 
+const eventRequestRoutes = require("./routes/eventRequestRoutes");
+
+const adminEventRequestRoutes = require("./routes/adminEventRequestRoutes");
+
 const authRoutes = require("./routes/authRoutes");
 
 const {
@@ -35,6 +39,12 @@ app.get("/api/health", (req, res) => {
 
 // Authentication routes
 app.use("/api/auth", authRoutes);
+
+// Public event request route
+app.use("/api/event-requests", eventRequestRoutes);
+
+// Admin event request routes
+app.use("/api/admin/event-requests", adminEventRequestRoutes);
 
 // 404 handler
 app.use(notFound);
