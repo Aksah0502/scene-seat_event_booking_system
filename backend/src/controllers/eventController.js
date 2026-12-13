@@ -326,6 +326,7 @@ exports.updateEvent = async (req, res, next) => {
             "eventCode",
             "name",
             "description",
+            "posterUrl",
             "venue",
             "category",
             "startsAt",
@@ -366,6 +367,7 @@ exports.updateEvent = async (req, res, next) => {
             "eventCode",
             "name",
             "description",
+            "posterUrl",
             "venue",
             "category",
             "status"

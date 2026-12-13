@@ -88,6 +88,13 @@ router.post(
             .isString()
             .isLength({ max: 5000 }),
 
+        body("posterUrl")
+            .optional({ values: "null" })
+            .isURL({
+                protocols: ["http", "https"],
+                require_protocol: true
+            }),
+
         body("category")
             .trim()
             .notEmpty(),

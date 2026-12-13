@@ -61,6 +61,32 @@ const eventSchema = new mongoose.Schema(
             default: ""
         },
 
+        posterUrl: {
+            type: String,
+            trim: true,
+            default: null,
+            validate: {
+                validator: function (value) {
+                    if (value == null || value === "") {
+                        return true;
+                    }
+
+                    try {
+                        const url = new URL(value);
+                        return (
+                            ["http:", "https:"].includes(url.protocol) &&
+                            Boolean(url.hostname)
+                        );
+                    } catch {
+                        return false;
+                    }
+                },
+                message: "Poster URL must be a valid HTTP or HTTPS URL."
+            }
+        },
+
+        
+
         venue: {
             type: String,
             required: true,

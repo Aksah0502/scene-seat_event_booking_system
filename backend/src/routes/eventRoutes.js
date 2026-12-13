@@ -74,6 +74,13 @@ router.post(
             .isString()
             .isLength({ max: 5000 }),
 
+        body("posterUrl")
+            .optional({ values: "null" })
+            .isURL({
+                protocols: ["http", "https"],
+                require_protocol: true
+            }),
+
         body("category")
             .isString()
             .trim()
@@ -141,6 +148,13 @@ router.put(
             .optional()
             .isString()
             .isLength({ max: 5000 }),
+
+        body("posterUrl")
+            .optional({ values: "null" })
+            .isURL({
+                protocols: ["http", "https"],
+                require_protocol: true
+            }),
 
         body("venue")
             .optional()
