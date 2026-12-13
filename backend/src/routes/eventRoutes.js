@@ -3,6 +3,8 @@ const express = require("express");
 
 const protect = require("../middleware/authMiddleware");
 
+const { bookEvent } = require("../controllers/bookingController");
+
 const {
     getUpcomingEvents,
     searchEvents,
@@ -210,6 +212,22 @@ router.post(
     ],
     validateUpdate,
     addSeatsToCategory
+);
+
+// CUSTOMER: Book tickets
+router.post(
+    "/:id/book",
+    authorizeRoles("customer"),
+    [
+        body("ticketCategoryId")
+            .isMongoId(),
+
+        body("tickets")
+            .isInt({ min: 1 })
+            .toInt()
+    ],
+    validateUpdate,
+    bookEvent
 );
 
 module.exports = router;
