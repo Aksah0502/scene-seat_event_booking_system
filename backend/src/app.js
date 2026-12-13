@@ -6,6 +6,7 @@ const authRoutes = require("./routes/authRoutes");
 const eventRoutes = require("./routes/eventRoutes");
 const eventRequestRoutes = require("./routes/eventRequestRoutes");
 const adminEventRequestRoutes = require("./routes/adminEventRequestRoutes");
+const bookingRoutes = require("./routes/bookingRoutes");
 
 const {
     notFound,
@@ -38,6 +39,9 @@ app.get("/api/health", (req, res) => {
 
 // Authentication
 app.use("/api/auth", authRoutes);
+
+// Customer booking management
+app.use("/api/bookings", bookingRoutes);
 
 // Event management
 app.use("/api/events", eventRoutes);
