@@ -53,6 +53,34 @@ exports.bookEvent = async (req, res, next) => {
         await session.withTransaction(async () => {
             const now = new Date();
 
+            // Enforce the per-customer event limit across all ticket categories.
+            // Cancelled bookings do not count toward the active ticket limit.
+            const existingTicketTotals = await Booking.aggregate([
+                {
+                    $match: {
+                        customer: req.user._id,
+                        event: new mongoose.Types.ObjectId(eventId),
+                        status: "confirmed"
+                    }
+                },
+                {
+                    $group: {
+                        _id: null,
+                        tickets: { $sum: "$tickets" }
+                    }
+                }
+            ]).session(session);
+
+            const ticketsAlreadyBooked = existingTicketTotals[0]?.tickets || 0;
+            const maxTicketsPerCustomerPerEvent = 5;
+
+            if (ticketsAlreadyBooked + ticketCount > maxTicketsPerCustomerPerEvent) {
+                throw createHttpError(
+                    409,
+                    `You can book up to ${maxTicketsPerCustomerPerEvent} tickets per event. You already have ${ticketsAlreadyBooked} confirmed ticket(s).`
+                );
+            }
+
             // Atomic inventory deduction.
             // The update succeeds only when enough seats are available.
             const updatedEvent = await Event.findOneAndUpdate(
@@ -129,6 +157,45 @@ exports.bookEvent = async (req, res, next) => {
                 ticketCategoryId
             );
 
+            const confirmedCategoryBookings = await Booking.find({
+                event: updatedEvent._id,
+                ticketCategoryId: category._id,
+                status: "confirmed"
+            })
+                .select("tickets seatNumbers")
+                .session(session);
+
+            const usedSeatNumbers = new Set();
+            const seatPrefix = category.name
+                .toUpperCase()
+                .replace(/[^A-Z0-9]+/g, "-")
+                .replace(/^-|-$/g, "")
+                .slice(0, 12) || "SEAT";
+            let nextSeatNumber = 1;
+            const allocateSeatNumber = () => {
+                let seatNumber;
+                do {
+                    seatNumber = `${seatPrefix}-${String(nextSeatNumber).padStart(4, "0")}`;
+                    nextSeatNumber += 1;
+                } while (usedSeatNumbers.has(seatNumber));
+                usedSeatNumbers.add(seatNumber);
+                return seatNumber;
+            };
+
+            for (const existingBooking of confirmedCategoryBookings) {
+                const assignedSeats = existingBooking.seatNumbers || [];
+                assignedSeats.forEach((seatNumber) => usedSeatNumbers.add(seatNumber));
+                const unassignedTickets = Math.max(0, existingBooking.tickets - assignedSeats.length);
+                for (let index = 0; index < unassignedTickets; index += 1) {
+                    allocateSeatNumber();
+                }
+            }
+
+            const seatNumbers = Array.from(
+                { length: ticketCount },
+                () => allocateSeatNumber()
+            );
+
             const unitPrice = category.price;
             const totalPrice = Number(
                 (unitPrice * ticketCount).toFixed(2)
@@ -143,6 +210,7 @@ exports.bookEvent = async (req, res, next) => {
                         ticketCategoryId: category._id,
                         ticketCategoryName: category.name,
                         tickets: ticketCount,
+                        seatNumbers,
                         unitPrice,
                         totalPrice,
                         status: "confirmed",

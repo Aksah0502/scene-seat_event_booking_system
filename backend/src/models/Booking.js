@@ -35,6 +35,11 @@ const bookingSchema = new mongoose.Schema(
             }
         },
 
+        seatNumbers: {
+            type: [String],
+            default: []
+        },
+
         // Price snapshot at the time of booking
         unitPrice: {
             type: Number,
