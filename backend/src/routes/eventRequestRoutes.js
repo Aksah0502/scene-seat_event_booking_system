@@ -1,11 +1,14 @@
 const express = require("express");
 const { rateLimit } = require("express-rate-limit");
 const protect = require("../middleware/authMiddleware");
-const { uploadEventRequestFiles } = require("../middleware/eventRequestUpload");
+const { uploadEventRequestFiles, uploadOrganizerResponseFiles } = require("../middleware/eventRequestUpload");
 
 const {
-    submitEventRequest
+    submitEventRequest,
+    getMyEventRequests,
+    respondToEventRequest
 } = require("../controllers/eventRequestController");
+const { downloadRequestFile } = require("../controllers/adminEventRequestController");
 
 const router = express.Router();
 
@@ -19,6 +22,10 @@ const requestLimiter = rateLimit({
 
 // Authenticated event request submission. The uploaded verification documents
 // stay in private storage; only event media is served publicly.
+router.get("/mine", protect, getMyEventRequests);
+router.get("/:id/files/:fileId", protect, downloadRequestFile);
+router.post("/:id/respond", protect, requestLimiter, uploadOrganizerResponseFiles, respondToEventRequest);
+
 router.post(
     "/",
     protect,

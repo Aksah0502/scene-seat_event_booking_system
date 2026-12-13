@@ -1,6 +1,7 @@
 
 const mongoose = require("mongoose");
 const Event = require("../models/Event");
+const { transitionDueEvents } = require("../services/eventLifecycleService");
 
 const escapeRegex = (value) =>
     value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -46,7 +47,8 @@ const parseDate = (value, endOfDay = false) => {
 const buildEventFilter = (query) => {
     const filter = {
         status: "published",
-        startsAt: { $gt: new Date() }
+        startsAt: { $gt: new Date() },
+        $or: [{ publishAt: null }, { publishAt: { $lte: new Date() } }]
     };
 
     const textFields = ["name", "venue", "category"];
@@ -165,6 +167,7 @@ const buildEventFilter = (query) => {
 // List all upcoming published events.
 exports.getUpcomingEvents = async (req, res, next) => {
     try {
+        await transitionDueEvents();
         const pagination = parsePagination(req.query);
 
         if (!pagination) {
@@ -176,7 +179,8 @@ exports.getUpcomingEvents = async (req, res, next) => {
 
         const filter = {
             status: "published",
-            startsAt: { $gt: new Date() }
+            startsAt: { $gt: new Date() },
+            $or: [{ publishAt: null }, { publishAt: { $lte: new Date() } }]
         };
 
         const [events, totalEvents] = await Promise.all([
@@ -215,6 +219,7 @@ exports.getUpcomingEvents = async (req, res, next) => {
 // Search by name, venue, category, date and ticket price.
 exports.searchEvents = async (req, res, next) => {
     try {
+        await transitionDueEvents();
         const pagination = parsePagination(req.query);
 
         if (!pagination) {
@@ -271,6 +276,7 @@ exports.searchEvents = async (req, res, next) => {
 // Retrieve an individual published event.
 exports.getEventById = async (req, res, next) => {
     try {
+        await transitionDueEvents();
         const { id } = req.params;
 
         if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -282,7 +288,8 @@ exports.getEventById = async (req, res, next) => {
 
         const event = await Event.findOne({
             _id: id,
-            status: "published"
+            status: "published",
+            $or: [{ publishAt: null }, { publishAt: { $lte: new Date() } }]
         })
             .select("-__v")
             .lean();
@@ -332,7 +339,8 @@ exports.updateEvent = async (req, res, next) => {
             "startsAt",
             "endsAt",
             "status",
-            "ticketCategories"
+            "ticketCategories",
+            "publishAt"
         ];
 
         const invalidFields = Object.keys(body).filter(
@@ -412,6 +420,16 @@ exports.updateEvent = async (req, res, next) => {
             }
         }
 
+        if (Object.prototype.hasOwnProperty.call(body, "publishAt")) {
+            const publishAt = body.publishAt === null ? null : new Date(body.publishAt);
+            if (publishAt && Number.isNaN(publishAt.getTime())) return res.status(400).json({ success: false, message: "Invalid publication date." });
+            if (publishAt && publishAt >= event.startsAt) return res.status(400).json({ success: false, message: "Publication must be scheduled before the event starts." });
+            event.publishAt = publishAt;
+            if (event.status !== "cancelled" && event.status !== "completed") event.status = publishAt && publishAt > new Date() ? "scheduled" : "published";
+        }
+        if (body.status === "scheduled" && (!event.publishAt || event.publishAt <= new Date())) return res.status(400).json({ success: false, message: "A scheduled event needs a future publishAt date." });
+        if (body.status === "published") event.publishAt = null;
+
         if (event.endsAt && event.endsAt <= event.startsAt) {
             return res.status(400).json({
                 success: false,
@@ -455,6 +473,11 @@ exports.updateEvent = async (req, res, next) => {
 
                 const totalSeats = Number(category.totalSeats);
                 const price = Number(Number(category.price).toFixed(2));
+                const maxPerBooking = category.maxPerBooking == null ? null : Number(category.maxPerBooking);
+                const saleStartsAt = category.saleStartsAt ? new Date(category.saleStartsAt) : null;
+                const saleEndsAt = category.saleEndsAt ? new Date(category.saleEndsAt) : null;
+                if (maxPerBooking !== null && (!Number.isInteger(maxPerBooking) || maxPerBooking < 1 || maxPerBooking > totalSeats)) return res.status(400).json({ success: false, message: "Category booking limit must be between one and its total seats." });
+                if ((saleStartsAt && Number.isNaN(saleStartsAt.getTime())) || (saleEndsAt && Number.isNaN(saleEndsAt.getTime())) || (saleStartsAt && saleEndsAt && saleEndsAt <= saleStartsAt)) return res.status(400).json({ success: false, message: "Ticket sale dates must be valid and the sale end must follow its start." });
 
                 if (category._id) {
                     const categoryId = String(category._id);
@@ -493,7 +516,10 @@ exports.updateEvent = async (req, res, next) => {
                         name: category.name.trim(),
                         price,
                         totalSeats,
-                        availableSeats: totalSeats - soldSeats
+                        availableSeats: totalSeats - soldSeats,
+                        maxPerBooking: category.maxPerBooking === undefined ? existing.maxPerBooking : maxPerBooking,
+                        saleStartsAt: category.saleStartsAt === undefined ? existing.saleStartsAt : saleStartsAt,
+                        saleEndsAt: category.saleEndsAt === undefined ? existing.saleEndsAt : saleEndsAt
                     });
 
                 } else {
@@ -501,7 +527,10 @@ exports.updateEvent = async (req, res, next) => {
                         name: category.name.trim(),
                         price,
                         totalSeats,
-                        availableSeats: totalSeats
+                        availableSeats: totalSeats,
+                        maxPerBooking,
+                        saleStartsAt,
+                        saleEndsAt
                     });
                 }
             }
@@ -527,6 +556,15 @@ exports.updateEvent = async (req, res, next) => {
         }
 
         await event.save();
+
+        try {
+            const { recordAdminActivity } = require("../services/adminActivityService");
+            const { createNotification } = require("../services/notificationService");
+            await Promise.all([
+                recordAdminActivity({ actor: req.user._id, action: "event_updated", targetType: "event", targetId: event._id, targetName: event.name }),
+                event.organizer && createNotification({ recipient: event.organizer, type: "event_updated", title: "Event details updated", message: `An administrator updated ${event.name}.`, event: event._id })
+            ]);
+        } catch (activityError) { console.error("Unable to record event update:", activityError.message); }
 
         return res.status(200).json({
             success: true,

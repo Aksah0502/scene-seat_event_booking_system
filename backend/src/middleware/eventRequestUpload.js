@@ -19,7 +19,7 @@ const extensionForMime = {
 
 const storage = multer.diskStorage({
     destination: (req, file, callback) => {
-        callback(null, file.fieldname === "verificationDocuments" ? privateDirectory : mediaDirectory);
+        callback(null, ["verificationDocuments", "organizerResponseDocuments"].includes(file.fieldname) ? privateDirectory : mediaDirectory);
     },
     filename: (req, file, callback) => {
         callback(null, `${crypto.randomUUID()}${extensionForMime[file.mimetype] || ".bin"}`);
@@ -41,22 +41,37 @@ const parser = multer({
         fieldSize: 100 * 1024
     },
     fileFilter: (req, file, callback) => {
-        const isDocument = file.fieldname === "verificationDocuments";
+        const isDocument = ["verificationDocuments", "organizerResponseDocuments"].includes(file.fieldname);
         const supported = isDocument
             ? documentMimes.has(file.mimetype)
             : ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
         if (!supported) return callback(new Error("Unsupported file type. Use JPG, PNG, WebP or PDF for verification documents."));
         callback(null, true);
     }
-}).fields([
+});
+
+const requestParser = parser.fields([
     { name: "poster", maxCount: 1 },
     { name: "banner", maxCount: 1 },
     { name: "additionalImages", maxCount: 5 },
     { name: "verificationDocuments", maxCount: 5 }
 ]);
 
+const responseParser = parser.fields([
+    { name: "organizerResponseDocuments", maxCount: 5 }
+]);
+
 const uploadEventRequestFiles = (req, res, next) => {
-    parser(req, res, (error) => {
+    requestParser(req, res, (error) => {
+        if (!error) return next();
+        cleanupUploadedFiles(req.files);
+        const status = error instanceof multer.MulterError ? 400 : 415;
+        return res.status(status).json({ success: false, message: error.message });
+    });
+};
+
+const uploadOrganizerResponseFiles = (req, res, next) => {
+    responseParser(req, res, (error) => {
         if (!error) return next();
         cleanupUploadedFiles(req.files);
         const status = error instanceof multer.MulterError ? 400 : 415;
@@ -86,6 +101,7 @@ function serializeUploadedFile(file, storageType) {
 module.exports = {
     uploadRoot,
     uploadEventRequestFiles,
+    uploadOrganizerResponseFiles,
     cleanupUploadedFiles,
     serializeUploadedFile
 };

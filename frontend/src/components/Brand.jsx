@@ -1,6 +1,5 @@
-export default function Brand() {
-  return (
-    <a className="brand" href="/" aria-label="Seat and Scene home">
+export default function Brand({ interactive = true }) {
+  const content = <>
       <span className="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 48 40" fill="none">
           <path d="M8 9.5 39 3l5 24.5-30 8.3L8 9.5Z" />
@@ -11,6 +10,8 @@ export default function Brand() {
         </svg>
       </span>
       <span>Seat <b>&amp;</b> Scene</span>
-    </a>
-  );
+  </>;
+  return interactive
+    ? <a className="brand" href="/" aria-label="Seat and Scene home">{content}</a>
+    : <div className="brand" aria-label="Seat and Scene">{content}</div>;
 }

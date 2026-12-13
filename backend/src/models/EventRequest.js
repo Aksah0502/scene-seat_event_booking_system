@@ -18,6 +18,14 @@ const uploadedFileSchema = new mongoose.Schema({
     url: { type: String, default: null }
 }, { _id: true });
 
+const requestMessageSchema = new mongoose.Schema({
+    sender: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    senderRole: { type: String, enum: ["admin", "organizer"], required: true },
+    message: { type: String, required: true, trim: true, maxlength: 2000 },
+    files: { type: [uploadedFileSchema], default: [] },
+    createdAt: { type: Date, default: Date.now }
+}, { _id: true });
+
 const eventRequestSchema = new mongoose.Schema(
     {
         agencyName: {
@@ -102,10 +110,12 @@ const eventRequestSchema = new mongoose.Schema(
         banner: { type: uploadedFileSchema, default: null },
         additionalImages: { type: [uploadedFileSchema], default: [] },
         verificationDocuments: { type: [uploadedFileSchema], default: [] },
+        requestMessages: { type: [requestMessageSchema], default: [] },
+        requestedDocuments: { type: [String], default: [] },
 
         status: {
             type: String,
-            enum: ["pending", "approved", "rejected"],
+            enum: ["pending", "changes_requested", "approved", "rejected"],
             default: "pending",
             index: true
         },

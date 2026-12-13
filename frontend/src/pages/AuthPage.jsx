@@ -55,12 +55,7 @@ function AuthField({ id, label, type = 'text', value, onChange, placeholder, aut
   );
 }
 
-function safeRedirect(fallback = '/') {
-  const target = new URLSearchParams(window.location.search).get('redirect') || fallback;
-  return target.startsWith('/') && !target.startsWith('//') ? target : '/';
-}
-
-export default function AuthPage({ mode, redirectTo = '/' }) {
+export default function AuthPage({ mode }) {
   const isLogin = mode === 'login';
   const [values, setValues] = useState({ fullName: '', phone: '', email: '', password: '', confirmPassword: '' });
   const [error, setError] = useState('');
@@ -77,7 +72,7 @@ export default function AuthPage({ mode, redirectTo = '/' }) {
     window.localStorage.setItem('seatSceneToken', data.token);
     if (data.user) window.localStorage.setItem('seatSceneUser', JSON.stringify(data.user));
     window.dispatchEvent(new Event('seat-scene:auth-changed'));
-    window.location.assign(safeRedirect(redirectTo));
+    window.location.assign(data.user?.role === 'admin' ? '/admin' : '/');
   };
 
   const submit = async (event) => {

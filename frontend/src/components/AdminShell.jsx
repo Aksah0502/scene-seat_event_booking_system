@@ -1,0 +1,13 @@
+import Brand from './Brand.jsx';
+import NotificationBell from './NotificationBell.jsx';
+
+function Glyph({ name }) {
+  const shape = { dashboard: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>, calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></>, reports: <path d="M4 20V12m6 8V5m6 15v-9m5 9V3"/>, bell: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></> };
+  return <svg className="admin-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{shape[name]}</svg>;
+}
+
+export default function AdminShell({ user, token, active, children }) {
+  const logout = () => { localStorage.removeItem('seatSceneToken'); localStorage.removeItem('seatSceneUser'); window.location.assign('/login'); };
+  const links = [['dashboard', 'Dashboard', '/admin', 'dashboard'], ['requests', 'Events Request', '/admin/event-requests', 'calendar'], ['events', 'Listed Events', '/admin/events', 'calendar'], ['reports', 'Reports', '/admin/reports', 'reports']];
+  return <div className="admin-app-shell"><aside className="admin-sidebar"><div className="admin-brand"><Brand interactive={false}/></div><nav className="admin-nav" aria-label="Admin navigation">{links.map(([key, label, href, icon]) => <a key={key} href={href} className={active === key ? 'active' : ''} aria-current={active === key ? 'page' : undefined}><Glyph name={icon}/><span>{label}</span></a>)}</nav><div className="admin-sidebar-bottom"><div className="admin-sidebar-user"><span className="admin-avatar">{(user?.fullName || 'A').trim().charAt(0).toUpperCase()}</span><span><strong>{user?.fullName || 'Admin'}</strong><small>Administrator</small></span></div></div></aside><div className="admin-main-column"><header className="admin-topbar"><div className="admin-mobile-brand"><Brand interactive={false}/></div><span className="admin-topbar-spacer"/><NotificationBell token={token} admin/><span className="admin-topbar-divider"/><details className="admin-account-menu"><summary><span className="admin-top-avatar">{(user?.fullName || 'A').trim().charAt(0).toUpperCase()}</span><span className="admin-top-name">{user?.fullName || 'Admin'}</span><span className="admin-account-chevron" aria-hidden="true">⌄</span></summary><div className="admin-account-dropdown"><span>Signed in as</span><strong>{user?.email || user?.fullName || 'Administrator'}</strong><button type="button" onClick={logout}>Sign out</button></div></details></header>{children}</div></div>;
+}

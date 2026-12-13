@@ -13,11 +13,13 @@ function lowestPrice(event) {
 export default function EventCard({ event, index }) {
   const price = lowestPrice(event);
   const available = (event.ticketCategories || []).reduce((total, tier) => total + (Number(tier.availableSeats) || 0), 0);
+  const ticketSalesOpenLater = (event.ticketCategories || []).length > 0 && event.ticketCategories.every((tier) => tier.saleStartsAt && new Date(tier.saleStartsAt) > new Date());
   return (
     <article className="event-card" style={{ '--card-index': index }}>
       <a className="event-card-overlay" href={`/events/${event._id}`} aria-label={`Open ${event.name}`}/>
-      <div className={`event-art event-art-${index % 5}`}>
+      <div className={`event-art event-art-${index % 5}${ticketSalesOpenLater ? ' event-art-pre-sale' : ''}`}>
         <img src={getEventPoster(event)} alt={`${event.name} event artwork`} loading="lazy" onError={(error) => { error.currentTarget.onerror = null; error.currentTarget.src = getLocalEventPoster(event); }}/>
+        {ticketSalesOpenLater && <span className="event-upcoming-tag">Upcoming</span>}
         <span className="event-category-tag">{event.category}</span>
         <span className="event-date-tag"><CalendarIcon />{formatDate(event.startsAt)}</span>
       </div>

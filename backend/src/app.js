@@ -8,6 +8,8 @@ const eventRoutes = require("./routes/eventRoutes");
 const eventRequestRoutes = require("./routes/eventRequestRoutes");
 const adminEventRequestRoutes = require("./routes/adminEventRequestRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
+const adminRoutes = require("./routes/adminRoutes");
 
 const {
     notFound,
@@ -48,6 +50,8 @@ app.use("/api/auth", authRoutes);
 
 // Customer booking management
 app.use("/api/bookings", bookingRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Event management
 app.use("/api/events", eventRoutes);

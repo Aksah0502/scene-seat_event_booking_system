@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Brand from './Brand.jsx';
+import NotificationBell from './NotificationBell.jsx';
 
 export function SiteHeader({ isAuthenticated, user }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -35,7 +36,7 @@ export function SiteHeader({ isAuthenticated, user }) {
       <div className="header-actions">
         <a className="show-button" href={isAuthenticated ? '/event-requests' : '/login?redirect=%2Fevent-requests'}><span className="show-plus">+</span><span>Organize an event</span></a>
         <span className="city-button" aria-label="Events in all locations"><span className="pin-small">⌖</span><span>All locations</span></span>
-        <button className="notification-button" type="button" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button>
+        {isAuthenticated ? <NotificationBell token={window.localStorage.getItem('seatSceneToken')} admin={user?.role === 'admin'}/> : <a className="notification-button" href="/login" aria-label="Sign in to see notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></a>}
         {isAuthenticated ? (
           <div className="account-menu" ref={menuRef}>
             <button className="account-trigger" type="button" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
@@ -45,6 +46,7 @@ export function SiteHeader({ isAuthenticated, user }) {
             {menuOpen && <div className="account-dropdown" role="menu">
               <div className="account-dropdown-user"><strong>{user?.fullName || user?.name || 'Seat & Scene member'}</strong><span>{user?.email || ''}</span></div>
               <a href="/my-account" role="menuitem" onClick={() => setMenuOpen(false)}>My account</a>
+              {user?.role !== 'admin' && <a href="/my-event-requests" role="menuitem" onClick={() => setMenuOpen(false)}>My event requests</a>}
               <button type="button" role="menuitem" onClick={signOut}>Sign out</button>
             </div>}
           </div>

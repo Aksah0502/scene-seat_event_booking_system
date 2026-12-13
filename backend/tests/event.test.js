@@ -74,11 +74,12 @@ beforeEach(async () => {
 
 describe("Event Listing and Search API", () => {
 
-    test("Should reject event listing without authentication", async () => {
+    test("Should allow guest event browsing without authentication", async () => {
         const response = await request(app)
             .get("/api/events");
 
-        expect(response.statusCode).toBe(401);
+        expect(response.statusCode).toBe(200);
+        expect(response.body.success).toBe(true);
     });
 
 

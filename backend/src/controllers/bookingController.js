@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 
 const Event = require("../models/Event");
 const Booking = require("../models/Booking");
+const { transitionDueEvents } = require("../services/eventLifecycleService");
 
 const createHttpError = (statusCode, message) => {
     const error = new Error(message);
@@ -46,6 +47,7 @@ exports.bookEvent = async (req, res, next) => {
     let session;
 
     try {
+        await transitionDueEvents();
         session = await mongoose.startSession();
 
         let createdBooking;
@@ -80,6 +82,14 @@ exports.bookEvent = async (req, res, next) => {
                     `You can book up to ${maxTicketsPerCustomerPerEvent} tickets per event. You already have ${ticketsAlreadyBooked} confirmed ticket(s).`
                 );
             }
+
+            const eventSnapshot = await Event.findById(eventId).session(session);
+            if (!eventSnapshot) throw createHttpError(404, "Event not found.");
+            const selectedCategory = eventSnapshot.ticketCategories.id(ticketCategoryId);
+            if (!selectedCategory) throw createHttpError(404, "Ticket category not found.");
+            if (selectedCategory.saleStartsAt && selectedCategory.saleStartsAt > now) throw createHttpError(409, "Ticket sales have not started for this category.");
+            if (selectedCategory.saleEndsAt && selectedCategory.saleEndsAt <= now) throw createHttpError(409, "Ticket sales have ended for this category.");
+            if (selectedCategory.maxPerBooking && ticketCount > selectedCategory.maxPerBooking) throw createHttpError(409, `You can book up to ${selectedCategory.maxPerBooking} ticket(s) in this category per booking.`);
 
             // Atomic inventory deduction.
             // The update succeeds only when enough seats are available.

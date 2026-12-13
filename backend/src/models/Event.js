@@ -50,6 +50,10 @@ const eventSchema = new mongoose.Schema(
             trim: true
         },
 
+        maxPerBooking: { type: Number, min: 1, default: null },
+        saleStartsAt: { type: Date, default: null },
+        saleEndsAt: { type: Date, default: null },
+
         name: {
             type: String,
             required: true,
@@ -140,9 +144,26 @@ const eventSchema = new mongoose.Schema(
 
         status: {
             type: String,
-            enum: ["published", "cancelled", "completed"],
+            enum: ["scheduled", "published", "cancelled", "completed"],
             default: "published"
         },
+
+        publishAt: { type: Date, default: null, index: true },
+        sourceRequest: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "EventRequest",
+            default: null,
+            index: true
+        },
+        organizer: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null,
+            index: true
+        },
+        cancellationReason: { type: String, trim: true, maxlength: 1000, default: "" },
+        cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+        cancelledAt: { type: Date, default: null },
 
         createdBy: {
             type: mongoose.Schema.Types.ObjectId,

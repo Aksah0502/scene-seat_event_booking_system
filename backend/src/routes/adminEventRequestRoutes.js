@@ -10,6 +10,8 @@ const {
 const {
     approveEventRequest,
     rejectEventRequest,
+    requestEventChanges,
+    approveAndCreateEvent,
     createEventFromRequest,
     downloadRequestFile
 } = require("../controllers/adminEventRequestController");
@@ -53,6 +55,23 @@ router.patch(
         .isLength({ max: 1000 }),
     validate,
     approveEventRequest
+);
+
+router.patch(
+    "/:id/request-changes",
+    body("message").isString().trim().isLength({ min: 2, max: 2000 }),
+    body("requestedDocuments").optional().isArray({ max: 10 }),
+    body("requestedDocuments.*").optional().isString().trim().isLength({ min: 1, max: 160 }),
+    validate,
+    requestEventChanges
+);
+
+router.post(
+    "/:id/approve-and-create",
+    body("publishAt").optional({ values: "falsy" }).isISO8601(),
+    body("adminNotes").optional().isString().trim().isLength({ max: 1000 }),
+    validate,
+    approveAndCreateEvent
 );
 
 

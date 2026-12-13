@@ -213,7 +213,11 @@ router.put(
 
         body("status")
             .optional()
-            .isIn(["published", "cancelled", "completed"]),
+            .isIn(["scheduled", "published", "cancelled", "completed"]),
+
+        body("publishAt")
+            .optional({ values: "null" })
+            .isISO8601(),
 
         body("ticketCategories")
             .optional()
@@ -232,7 +236,19 @@ router.put(
 
         body("ticketCategories.*.totalSeats")
             .optional()
-            .isInt({ min: 1 })
+            .isInt({ min: 1 }),
+
+        body("ticketCategories.*.maxPerBooking")
+            .optional({ values: "null" })
+            .isInt({ min: 1 }),
+
+        body("ticketCategories.*.saleStartsAt")
+            .optional({ values: "null" })
+            .isISO8601(),
+
+        body("ticketCategories.*.saleEndsAt")
+            .optional({ values: "null" })
+            .isISO8601()
     ],
     validateRequest,
     updateEvent

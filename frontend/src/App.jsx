@@ -10,6 +10,11 @@ import ExploreEventsPage from './pages/ExploreEventsPage.jsx';
 import TicketCheckoutPage from './pages/TicketCheckoutPage.jsx';
 import MyBookingsPage from './pages/MyBookingsPage.jsx';
 import EventRequestPage from './pages/EventRequestPage.jsx';
+import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
+import AdminRequestsPage from './pages/AdminRequestsPage.jsx';
+import AdminEventsPage from './pages/AdminEventsPage.jsx';
+import AdminReportsPage from './pages/AdminReportsPage.jsx';
+import MyEventRequestsPage from './pages/MyEventRequestsPage.jsx';
 import { SiteHeader, SiteFooter } from './components/SiteChrome.jsx';
 
 const TOKEN_KEY = 'seatSceneToken';
@@ -27,6 +32,11 @@ function signOut() {
   window.localStorage.removeItem('seatSceneUser');
   window.dispatchEvent(new Event('seat-scene:auth-changed'));
   window.location.assign('/');
+}
+
+function renderAdminRoute(path, Page) {
+  if (!getToken()) return <AuthPage mode="login" redirectTo={path}/>;
+  return getUser()?.role === 'admin' ? <Page/> : <HomePage/>;
 }
 
 function HomePage() {
@@ -54,9 +64,7 @@ function HomePage() {
         setSessionToken(null);
         setSessionUser(null);
       }
-      setError(requestError.status === 401 || requestError.status === 403
-        ? 'The current event listing API requires a sign-in token. Guest browsing needs a public read-only listing endpoint.'
-        : requestError.message || 'Please try again in a moment.');
+      setError(requestError.message || 'Please try again in a moment.');
     } finally {
       setLoading(false);
     }
@@ -108,6 +116,11 @@ export default function App() {
   }
   if (path === '/explore') return <ExploreEventsPage />;
   if (path === '/event-requests') return getToken() ? <EventRequestPage /> : <AuthPage mode="login" redirectTo="/event-requests"/>;
+  if (path === '/my-event-requests') return getToken() ? <MyEventRequestsPage/> : <AuthPage mode="login" redirectTo="/my-event-requests"/>;
+  if (path === '/admin' || path === '/admin/dashboard') return renderAdminRoute(path, AdminDashboardPage);
+  if (path === '/admin/event-requests' || path.startsWith('/admin/event-requests/')) return renderAdminRoute(path, AdminRequestsPage);
+  if (path === '/admin/events') return renderAdminRoute(path, AdminEventsPage);
+  if (path === '/admin/reports') return renderAdminRoute(path, AdminReportsPage);
   if (path === '/ticket_checkout') {
     const eventId = new URLSearchParams(window.location.search).get('eventId');
     return eventId ? <TicketCheckoutPage eventId={eventId}/> : <main className="event-detail-error"><h1>Checkout unavailable</h1><p>Return to an event and choose tickets to continue.</p><a href="/explore" className="button button-outline">Explore events</a></main>;

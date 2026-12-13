@@ -4,6 +4,8 @@ const {
     cleanupUploadedFiles,
     serializeUploadedFile
 } = require("../middleware/eventRequestUpload");
+const { notifyAdmins } = require("../services/notificationService");
+const { recordAdminActivity } = require("../services/adminActivityService");
 
 // ======================================
 // AUTHENTICATED: SUBMIT EVENT REQUEST
@@ -129,6 +131,26 @@ const submitEventRequest = async (req, res, next) => {
             status: "pending"
         });
 
+        try {
+            await Promise.all([
+                notifyAdmins({
+                    type: "event_request_received",
+                    title: "New event request",
+                    message: `${eventRequest.proposedEventName} was submitted by ${eventRequest.contactName}.`,
+                    eventRequest: eventRequest._id
+                }),
+                recordAdminActivity({
+                    action: "request_received",
+                    targetType: "eventRequest",
+                    targetId: eventRequest._id,
+                    targetName: eventRequest.proposedEventName,
+                    detail: eventRequest.contactName
+                })
+            ]);
+        } catch (activityError) {
+            console.error("Unable to record event request activity:", activityError.message);
+        }
+
         return res.status(201).json({
             success: true,
             message: "Event request submitted successfully.",
@@ -140,6 +162,89 @@ const submitEventRequest = async (req, res, next) => {
             }
         });
 
+    } catch (error) {
+        cleanupUploadedFiles(req.files);
+        next(error);
+    }
+};
+
+const getMyEventRequests = async (req, res, next) => {
+    try {
+        const page = Number(req.query.page || 1);
+        const limit = Number(req.query.limit || 10);
+        if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+            return res.status(400).json({ success: false, message: "Invalid pagination parameters." });
+        }
+        const filter = { submittedBy: req.user._id };
+        const [requests, totalRequests] = await Promise.all([
+            EventRequest.find(filter).sort({ updatedAt: -1 }).skip((page - 1) * limit).limit(limit).select("-__v").lean(),
+            EventRequest.countDocuments(filter)
+        ]);
+        return res.status(200).json({
+            success: true,
+            data: {
+                requests,
+                pagination: { currentPage: page, pageSize: limit, totalRequests, totalPages: Math.ceil(totalRequests / limit) }
+            }
+        });
+    } catch (error) { next(error); }
+};
+
+const respondToEventRequest = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            cleanupUploadedFiles(req.files);
+            return res.status(400).json({ success: false, message: "Invalid event request ID." });
+        }
+        const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+        const files = (req.files?.organizerResponseDocuments || []).map((file) => serializeUploadedFile(file, "private"));
+        if (message.length < 2 || message.length > 2000) {
+            cleanupUploadedFiles(req.files);
+            return res.status(400).json({ success: false, message: "A response message between 2 and 2000 characters is required." });
+        }
+        const eventRequest = await EventRequest.findOne({ _id: id, submittedBy: req.user._id });
+        if (!eventRequest) {
+            cleanupUploadedFiles(req.files);
+            return res.status(404).json({ success: false, message: "Event request not found." });
+        }
+        if (eventRequest.status !== "changes_requested") {
+            cleanupUploadedFiles(req.files);
+            return res.status(409).json({ success: false, message: "This event request is not waiting for an organizer response." });
+        }
+
+        eventRequest.requestMessages.push({ sender: req.user._id, senderRole: "organizer", message, files });
+        eventRequest.verificationDocuments.push(...files);
+        eventRequest.requestedDocuments = [];
+        eventRequest.status = "pending";
+        await eventRequest.save();
+
+        try {
+            await Promise.all([
+                notifyAdmins({
+                    type: "request_update",
+                    title: "Organizer responded to a request",
+                    message: `${eventRequest.proposedEventName}: ${message.slice(0, 350)}`,
+                    eventRequest: eventRequest._id
+                }),
+                recordAdminActivity({
+                    actor: req.user._id,
+                    action: "organizer_responded",
+                    targetType: "eventRequest",
+                    targetId: eventRequest._id,
+                    targetName: eventRequest.proposedEventName,
+                    detail: message.slice(0, 450)
+                })
+            ]);
+        } catch (activityError) {
+            console.error("Unable to record organizer response activity:", activityError.message);
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Your response was sent to the admin team.",
+            data: { request: eventRequest }
+        });
     } catch (error) {
         cleanupUploadedFiles(req.files);
         next(error);
@@ -162,6 +267,7 @@ const getAllEventRequests = async (req, res, next) => {
         // Validate status filter
         const allowedStatuses = [
             "pending",
+            "changes_requested",
             "approved",
             "rejected"
         ];
@@ -269,6 +375,8 @@ const getEventRequestById = async (req, res, next) => {
 
 module.exports = {
     submitEventRequest,
+    getMyEventRequests,
+    respondToEventRequest,
     getAllEventRequests,
     getEventRequestById
 };
