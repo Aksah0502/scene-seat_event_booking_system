@@ -1,5 +1,23 @@
 const mongoose = require("mongoose");
 
+const ticketCategorySchema = new mongoose.Schema({
+    name: { type: String, required: true, trim: true, maxlength: 50 },
+    price: { type: Number, required: true, min: 0 },
+    quantity: { type: Number, required: true, min: 1 },
+    maxPerBooking: { type: Number, required: true, min: 1 },
+    saleStartsAt: { type: Date, default: null },
+    saleEndsAt: { type: Date, default: null }
+}, { _id: true });
+
+const uploadedFileSchema = new mongoose.Schema({
+    filename: { type: String, required: true },
+    originalName: { type: String, required: true },
+    mimeType: { type: String, required: true },
+    size: { type: Number, required: true },
+    storageType: { type: String, enum: ["public", "private"], required: true },
+    url: { type: String, default: null }
+}, { _id: true });
+
 const eventRequestSchema = new mongoose.Schema(
     {
         agencyName: {
@@ -59,6 +77,31 @@ const eventRequestSchema = new mongoose.Schema(
             minlength: 10,
             maxlength: 2000
         },
+
+        submittedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null,
+            index: true
+        },
+
+        category: { type: String, trim: true, default: "" },
+        artists: { type: [String], default: [] },
+        description: { type: String, trim: true, maxlength: 500, default: "" },
+        language: { type: String, default: "" },
+        ageRestriction: { type: String, default: "" },
+        startsAt: { type: Date, default: null },
+        endsAt: { type: Date, default: null },
+        startTime: { type: String, default: "" },
+        endTime: { type: String, default: "" },
+        venueName: { type: String, trim: true, default: "" },
+        city: { type: String, trim: true, default: "" },
+        fullAddress: { type: String, trim: true, default: "" },
+        ticketCategories: { type: [ticketCategorySchema], default: [] },
+        poster: { type: uploadedFileSchema, default: null },
+        banner: { type: uploadedFileSchema, default: null },
+        additionalImages: { type: [uploadedFileSchema], default: [] },
+        verificationDocuments: { type: [uploadedFileSchema], default: [] },
 
         status: {
             type: String,

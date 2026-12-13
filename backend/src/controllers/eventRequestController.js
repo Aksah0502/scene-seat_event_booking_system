@@ -1,32 +1,131 @@
 const mongoose = require("mongoose");
 const EventRequest = require("../models/EventRequest");
+const {
+    cleanupUploadedFiles,
+    serializeUploadedFile
+} = require("../middleware/eventRequestUpload");
 
 // ======================================
-// PUBLIC: SUBMIT EVENT REQUEST
+// AUTHENTICATED: SUBMIT EVENT REQUEST
 // ======================================
 
 const submitEventRequest = async (req, res, next) => {
     try {
         const {
             agencyName,
-            contactName,
-            email,
             phone,
             proposedEventName,
-            venue,
-            expectedCapacity,
-            message
+            category,
+            artists: artistsText,
+            description,
+            language,
+            ageRestriction,
+            startsAt,
+            endsAt,
+            startTime,
+            endTime,
+            venueName,
+            city,
+            fullAddress,
+            ticketCategories: categoriesText
         } = req.body;
 
+        const errors = [];
+        const parseJsonArray = (value, field) => {
+            try {
+                const parsed = JSON.parse(value || "[]");
+                if (!Array.isArray(parsed)) throw new Error();
+                return parsed;
+            } catch {
+                errors.push(`${field} must be a valid list.`);
+                return [];
+            }
+        };
+        const artists = parseJsonArray(artistsText, "Artists");
+        const ticketCategories = parseJsonArray(categoriesText, "Ticket categories");
+        const files = req.files || {};
+        const contactName = req.user.fullName;
+        const email = req.user.email;
+        const startDate = new Date(startsAt);
+        const endDate = new Date(endsAt);
+        const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || "");
+        const phoneDigits = String(phone || "").replace(/\D/g, "");
+        const validPhone = /^[+]?[0-9\s().-]{7,20}$/.test(phone || "") && phoneDigits.length >= 7 && phoneDigits.length <= 20;
+
+        if (!contactName || contactName.trim().length < 2 || contactName.trim().length > 100) errors.push("Contact name is required.");
+        if (!validEmail) errors.push("A valid contact email is required.");
+        if (!validPhone) errors.push("A valid contact phone number is required.");
+        if (!proposedEventName || proposedEventName.trim().length < 2 || proposedEventName.trim().length > 150) errors.push("Event name must be between 2 and 150 characters.");
+        if (!category?.trim()) errors.push("Event category is required.");
+        if (artists.length === 0) errors.push("At least one artist or performer is required.");
+        if (!description?.trim() || description.trim().length < 10 || description.trim().length > 500) errors.push("Event description must be between 10 and 500 characters.");
+        if (!Number.isFinite(startDate.getTime()) || !Number.isFinite(endDate.getTime()) || endDate < startDate) errors.push("A valid event start and end date/time is required.");
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime || "") || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime || "")) errors.push("Valid event start and end times are required.");
+        if (!venueName?.trim() || !city?.trim() || !fullAddress?.trim()) errors.push("Venue name, city and full address are required.");
+        if (!files.poster?.length) errors.push("An event poster is required.");
+        if (!files.verificationDocuments?.length) errors.push("At least one verification document is required.");
+        if (ticketCategories.length === 0) errors.push("Add at least one ticket category.");
+
+        const cleanCategories = ticketCategories.map((item) => ({
+            name: String(item?.name || "").trim(),
+            price: Number(item?.price),
+            quantity: Number(item?.quantity),
+            maxPerBooking: Number(item?.maxPerBooking),
+            saleStartsAt: item?.saleStartsAt ? new Date(item.saleStartsAt) : null,
+            saleEndsAt: item?.saleEndsAt ? new Date(item.saleEndsAt) : null
+        }));
+        const names = cleanCategories.map((item) => item.name.toLowerCase());
+        cleanCategories.forEach((item) => {
+            if (!item.name || item.name.length > 50) errors.push("Each ticket category needs a name (maximum 50 characters).");
+            if (!Number.isFinite(item.price) || item.price < 0) errors.push("Ticket prices must be zero or greater.");
+            if (!Number.isInteger(item.quantity) || item.quantity < 1) errors.push("Ticket quantities must be positive whole numbers.");
+            if (!Number.isInteger(item.maxPerBooking) || item.maxPerBooking < 1 || item.maxPerBooking > item.quantity) errors.push("Maximum tickets per booking must be a positive number no greater than the category quantity.");
+            if (item.saleStartsAt && !Number.isFinite(item.saleStartsAt.getTime())) errors.push("Ticket sale start dates must be valid.");
+            if (item.saleEndsAt && !Number.isFinite(item.saleEndsAt.getTime())) errors.push("Ticket sale end dates must be valid.");
+            if (item.saleStartsAt && item.saleEndsAt && item.saleEndsAt < item.saleStartsAt) errors.push("Ticket sale end dates must not precede sale start dates.");
+        });
+        if (new Set(names).size !== names.length) errors.push("Ticket category names must be unique.");
+        if (artists.some((artist) => typeof artist !== "string" || !artist.trim())) errors.push("Artist names must be valid text.");
+
+        if (errors.length) {
+            cleanupUploadedFiles(files);
+            return res.status(400).json({ success: false, message: "Please correct the event request details.", errors });
+        }
+
+        const expectedCapacity = cleanCategories.reduce((sum, item) => sum + item.quantity, 0);
+        const fileData = (file, type) => serializeUploadedFile(file, type);
+        const poster = fileData(files.poster[0], "public");
+        const banner = fileData(files.banner?.[0], "public");
+        const additionalImages = (files.additionalImages || []).map((file) => fileData(file, "public"));
+        const verificationDocuments = (files.verificationDocuments || []).map((file) => fileData(file, "private"));
+
         const eventRequest = await EventRequest.create({
-            agencyName,
-            contactName,
-            email,
-            phone,
-            proposedEventName,
-            venue,
+            agencyName: agencyName || null,
+            contactName: contactName.trim(),
+            email: email.trim().toLowerCase(),
+            phone: phone.trim(),
+            proposedEventName: proposedEventName.trim(),
+            venue: `${venueName.trim()}, ${city.trim()}`,
             expectedCapacity,
-            message,
+            message: description.trim(),
+            submittedBy: req.user._id,
+            category: category.trim(),
+            artists: artists.map((artist) => artist.trim()),
+            description: description.trim(),
+            language: language || "",
+            ageRestriction: ageRestriction || "",
+            startsAt: startDate,
+            endsAt: endDate,
+            startTime,
+            endTime,
+            venueName: venueName.trim(),
+            city: city.trim(),
+            fullAddress: fullAddress.trim(),
+            ticketCategories: cleanCategories,
+            poster,
+            banner,
+            additionalImages,
+            verificationDocuments,
             status: "pending"
         });
 
@@ -36,11 +135,13 @@ const submitEventRequest = async (req, res, next) => {
             data: {
                 requestId: eventRequest._id,
                 status: eventRequest.status,
-                submittedAt: eventRequest.createdAt
+                submittedAt: eventRequest.createdAt,
+                request: eventRequest
             }
         });
 
     } catch (error) {
+        cleanupUploadedFiles(req.files);
         next(error);
     }
 };

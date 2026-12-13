@@ -1,7 +1,7 @@
 const express = require("express");
-const { body, validationResult } = require("express-validator");
 const { rateLimit } = require("express-rate-limit");
 const protect = require("../middleware/authMiddleware");
+const { uploadEventRequestFiles } = require("../middleware/eventRequestUpload");
 
 const {
     submitEventRequest
@@ -9,7 +9,7 @@ const {
 
 const router = express.Router();
 
-// Public submission rate limiter
+// Authenticated submissions are rate limited to prevent upload abuse.
 const requestLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 10,
@@ -17,61 +17,13 @@ const requestLimiter = rateLimit({
     legacyHeaders: false
 });
 
-// Validation middleware
-const validateRequest = (req, res, next) => {
-    const errors = validationResult(req);
-
-    if (!errors.isEmpty()) {
-        return res.status(400).json({
-            success: false,
-            message: "Validation failed.",
-            errors: errors.array()
-        });
-    }
-
-    next();
-};
-
-// PUBLIC: Submit event request
+// Authenticated event request submission. The uploaded verification documents
+// stay in private storage; only event media is served publicly.
 router.post(
     "/",
     protect,
     requestLimiter,
-    [
-        body("agencyName")
-            .optional({ values: "falsy" })
-            .trim()
-            .isLength({ max: 150 }),
-
-        body("contactName")
-            .trim()
-            .isLength({ min: 2, max: 100 }),
-
-        body("email")
-            .trim()
-            .isEmail()
-            .normalizeEmail(),
-
-        body("phone")
-            .trim()
-            .matches(/^[+]?[0-9\s().-]{7,20}$/),
-
-        body("proposedEventName")
-            .trim()
-            .isLength({ min: 2, max: 150 }),
-
-        body("venue")
-            .trim()
-            .isLength({ min: 2, max: 200 }),
-
-        body("expectedCapacity")
-            .isInt({ min: 1 }),
-
-        body("message")
-            .trim()
-            .isLength({ min: 10, max: 2000 })
-    ],
-    validateRequest,
+    uploadEventRequestFiles,
     submitEventRequest
 );
 

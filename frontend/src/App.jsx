@@ -9,6 +9,7 @@ import EventBookingPage from './pages/EventBookingPage.jsx';
 import ExploreEventsPage from './pages/ExploreEventsPage.jsx';
 import TicketCheckoutPage from './pages/TicketCheckoutPage.jsx';
 import MyBookingsPage from './pages/MyBookingsPage.jsx';
+import EventRequestPage from './pages/EventRequestPage.jsx';
 import { SiteHeader, SiteFooter } from './components/SiteChrome.jsx';
 
 const TOKEN_KEY = 'seatSceneToken';
@@ -106,6 +107,7 @@ export default function App() {
     return <AuthPage mode={path === '/login' ? 'login' : 'register'} />;
   }
   if (path === '/explore') return <ExploreEventsPage />;
+  if (path === '/event-requests') return getToken() ? <EventRequestPage /> : <AuthPage mode="login" redirectTo="/event-requests"/>;
   if (path === '/ticket_checkout') {
     const eventId = new URLSearchParams(window.location.search).get('eventId');
     return eventId ? <TicketCheckoutPage eventId={eventId}/> : <main className="event-detail-error"><h1>Checkout unavailable</h1><p>Return to an event and choose tickets to continue.</p><a href="/explore" className="button button-outline">Explore events</a></main>;

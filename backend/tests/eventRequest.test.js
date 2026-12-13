@@ -9,6 +9,7 @@ const EventRequest = require("../src/models/EventRequest");
 const generateToken = require("../src/utils/generateToken");
 
 let adminToken;
+let customerToken;
 
 const sampleRequest = {
     agencyName: "ABC Events",
@@ -33,41 +34,74 @@ beforeEach(async () => {
     });
 
     adminToken = generateToken(admin);
+
+    const customer = await User.create({
+        fullName: "Test Organizer",
+        email: "organizer@test.com",
+        phone: "9876543210",
+        password: "OrganizerPassword123",
+        role: "customer"
+    });
+    customerToken = generateToken(customer);
 });
 
 
 describe("Event Request API", () => {
 
-    test("Should accept a valid public event request", async () => {
+    test("Should accept an authenticated complete event request for admin review", async () => {
+        const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+        const endsAt = new Date(Date.now() + 26 * 60 * 60 * 1000).toISOString();
         const response = await request(app)
             .post("/api/event-requests")
-            .send(sampleRequest);
+            .set("Authorization", `Bearer ${customerToken}`)
+            .field("phone", "9876543210")
+            .field("proposedEventName", sampleRequest.proposedEventName)
+            .field("category", "Music & Concerts")
+            .field("artists", JSON.stringify(["Test Artist"]))
+            .field("description", sampleRequest.message)
+            .field("startsAt", startsAt)
+            .field("endsAt", endsAt)
+            .field("startTime", "18:00")
+            .field("endTime", "20:00")
+            .field("venueName", "JLN Stadium")
+            .field("city", "Delhi")
+            .field("fullAddress", "Jawaharlal Nehru Stadium, New Delhi")
+            .field("ticketCategories", JSON.stringify([{ name: "General", price: 499, quantity: 100, maxPerBooking: 5 }]))
+            .attach("poster", Buffer.from("poster test"), { filename: "poster.jpg", contentType: "image/jpeg" })
+            .attach("verificationDocuments", Buffer.from("%PDF test"), { filename: "agreement.pdf", contentType: "application/pdf" });
 
         expect(response.statusCode).toBe(201);
         expect(response.body.success).toBe(true);
         expect(response.body.data.status).toBe("pending");
 
-        const savedRequest = await EventRequest.findOne({
-            email: sampleRequest.email
-        });
+        const savedRequest = await EventRequest.findById(response.body.data.requestId);
 
         expect(savedRequest).not.toBeNull();
         expect(savedRequest.status).toBe("pending");
+        expect(savedRequest.submittedBy.toString()).not.toBe("");
+        expect(savedRequest.expectedCapacity).toBe(100);
+        expect(savedRequest.ticketCategories[0].name).toBe("General");
+        expect(savedRequest.poster.url).toContain("/uploads/event-requests/media/");
+        expect(savedRequest.verificationDocuments[0].storageType).toBe("private");
+    });
+
+
+    test("Should reject event requests without authentication", async () => {
+        const response = await request(app)
+            .post("/api/event-requests")
+            .send(sampleRequest);
+
+        expect(response.statusCode).toBe(401);
     });
 
 
     test("Should reject an invalid event request", async () => {
         const response = await request(app)
             .post("/api/event-requests")
-            .send({
-                contactName: "A",
-                email: "invalid-email",
-                phone: "abc",
-                proposedEventName: "Concert",
-                venue: "JLN",
-                expectedCapacity: -10,
-                message: "Short"
-            });
+            .set("Authorization", `Bearer ${customerToken}`)
+            .field("phone", "abc")
+            .field("proposedEventName", "C")
+            .field("description", "Short");
 
         expect(response.statusCode).toBe(400);
     });

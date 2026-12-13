@@ -1,7 +1,30 @@
 const mongoose = require("mongoose");
+const path = require("path");
 
 const EventRequest = require("../models/EventRequest");
 const Event = require("../models/Event");
+const { uploadRoot } = require("../middleware/eventRequestUpload");
+
+exports.downloadRequestFile = async (req, res) => {
+    try {
+        const { id, fileId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(fileId)) {
+            return res.status(400).json({ success: false, message: "Invalid event request or file ID." });
+        }
+        const eventRequest = await EventRequest.findById(id);
+        if (!eventRequest) return res.status(404).json({ success: false, message: "Event request not found." });
+
+        const file = [eventRequest.poster, eventRequest.banner, ...eventRequest.additionalImages, ...eventRequest.verificationDocuments]
+            .find((item) => item?._id?.toString() === fileId);
+        if (!file) return res.status(404).json({ success: false, message: "Request file not found." });
+
+        const directory = file.storageType === "private" ? "private" : "media";
+        const safeFilename = path.basename(file.filename);
+        return res.download(path.join(uploadRoot, "event-requests", directory, safeFilename), file.originalName);
+    } catch (error) {
+        return res.status(500).json({ success: false, message: "Unable to download request file." });
+    }
+};
 
 const getHttpError = (statusCode, message) => {
     const error = new Error(message);

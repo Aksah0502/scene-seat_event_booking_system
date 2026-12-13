@@ -10,7 +10,8 @@ const {
 const {
     approveEventRequest,
     rejectEventRequest,
-    createEventFromRequest
+    createEventFromRequest,
+    downloadRequestFile
 } = require("../controllers/adminEventRequestController");
 
 const protect = require("../middleware/authMiddleware");
@@ -37,6 +38,7 @@ const validate = (req, res, next) => {
 
 
 // Existing query APIs
+router.get("/:id/files/:fileId", downloadRequestFile);
 router.get("/", getAllEventRequests);
 router.get("/:id", getEventRequestById);
 
