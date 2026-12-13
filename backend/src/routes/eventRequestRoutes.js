@@ -1,6 +1,7 @@
 const express = require("express");
 const { body, validationResult } = require("express-validator");
 const { rateLimit } = require("express-rate-limit");
+const protect = require("../middleware/authMiddleware");
 
 const {
     submitEventRequest
@@ -34,6 +35,7 @@ const validateRequest = (req, res, next) => {
 // PUBLIC: Submit event request
 router.post(
     "/",
+    protect,
     requestLimiter,
     [
         body("agencyName")

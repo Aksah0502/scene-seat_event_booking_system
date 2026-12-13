@@ -1,7 +1,10 @@
 
 const express = require("express");
 
+const { body, validationResult } = require("express-validator");
+
 const protect = require("../middleware/authMiddleware");
+const authorizeRoles = require("../middleware/roleMiddleware");
 
 const { bookEvent } = require("../controllers/bookingController");
 
@@ -12,25 +15,23 @@ const {
     updateEvent,
     deleteEvent,
     addSeatsToCategory
-
 } = require("../controllers/eventController");
 
 const {
     createEventFromRequest
 } = require("../controllers/adminEventRequestController");
 
-const { body, validationResult } = require("express-validator");
-const authorizeRoles = require("../middleware/roleMiddleware");
-
-
 const router = express.Router();
 
-const validateUpdate = (req, res, next) => {
+
+// ======================================
+// VALIDATION MIDDLEWARE
+// ======================================
+
+const validateRequest = (req, res, next) => {
     const errors = validationResult(req);
 
     if (!errors.isEmpty()) {
-        console.error("PUT VALIDATION ERRORS:", errors.array());
-
         return res.status(400).json({
             success: false,
             message: "Validation failed.",
@@ -41,17 +42,28 @@ const validateUpdate = (req, res, next) => {
     next();
 };
 
-// All event browsing endpoints require authentication.
-router.use(protect);
+
+// ======================================
+// PUBLIC: EVENT DISCOVERY
+// No JWT required.
+// ======================================
 
 // Search must come before /:id.
 router.get("/search", searchEvents);
 
 router.get("/", getUpcomingEvents);
 
-// ADMIN: Create an event from an approved event request
+router.get("/:id", getEventById);
+
+
+// ======================================
+// ADMIN: CREATE EVENT
+// Requires an approved event request.
+// ======================================
+
 router.post(
     "/",
+    protect,
     authorizeRoles("admin"),
     [
         body("eventRequestId")
@@ -116,19 +128,42 @@ router.post(
         body("ticketCategories.*.totalSeats")
             .isInt({ min: 1 })
     ],
-    validateUpdate,
+    validateRequest,
     (req, res, next) => {
-        // Reuse the existing transactional event-creation controller.
         req.params.id = req.body.eventRequestId;
         return createEventFromRequest(req, res, next);
     }
 );
 
-router.get("/:id", getEventById);
 
-// ADMIN: Update event
+// ======================================
+// CUSTOMER: BOOK TICKETS
+// ======================================
+
+router.post(
+    "/:id/book",
+    protect,
+    authorizeRoles("customer"),
+    [
+        body("ticketCategoryId")
+            .isMongoId(),
+
+        body("tickets")
+            .isInt({ min: 1 })
+            .toInt()
+    ],
+    validateRequest,
+    bookEvent
+);
+
+
+// ======================================
+// ADMIN: UPDATE EVENT
+// ======================================
+
 router.put(
     "/:id",
+    protect,
     authorizeRoles("admin"),
     [
         body("eventCode")
@@ -199,22 +234,30 @@ router.put(
             .optional()
             .isInt({ min: 1 })
     ],
-    validateUpdate,
+    validateRequest,
     updateEvent
 );
 
 
-// ADMIN: Delete event
+// ======================================
+// ADMIN: DELETE EVENT
+// ======================================
+
 router.delete(
     "/:id",
+    protect,
     authorizeRoles("admin"),
     deleteEvent
 );
 
 
-// ADMIN: Add seats to a specific ticket category
+// ======================================
+// ADMIN: ADD CATEGORY-WISE SEATS
+// ======================================
+
 router.post(
     "/:id/add-seats",
+    protect,
     authorizeRoles("admin"),
     [
         body("ticketCategoryId")
@@ -224,24 +267,8 @@ router.post(
             .isInt({ min: 1 })
             .toInt()
     ],
-    validateUpdate,
+    validateRequest,
     addSeatsToCategory
-);
-
-// CUSTOMER: Book tickets
-router.post(
-    "/:id/book",
-    authorizeRoles("customer"),
-    [
-        body("ticketCategoryId")
-            .isMongoId(),
-
-        body("tickets")
-            .isInt({ min: 1 })
-            .toInt()
-    ],
-    validateUpdate,
-    bookEvent
 );
 
 module.exports = router;
